@@ -49,7 +49,7 @@ pub fn run() {
         let state = state.clone();
         receiver.attach(None, move |_| {
             if let Some(existing) = state.borrow().as_ref() {
-                show_launcher(existing);
+                toggle_launcher(existing);
             }
             ControlFlow::Continue
         });
@@ -60,7 +60,7 @@ pub fn run() {
 
 fn activate(app: &Application, state: &Rc<RefCell<Option<AppState>>>) {
     if let Some(existing) = state.borrow().as_ref() {
-        show_launcher(existing);
+        toggle_launcher(existing);
         return;
     }
 
@@ -233,6 +233,14 @@ fn show_launcher(state: &AppState) {
 
 fn hide_launcher(state: &AppState) {
     state.window.hide();
+}
+
+fn toggle_launcher(state: &AppState) {
+    if state.window.is_visible() {
+        hide_launcher(state);
+    } else {
+        show_launcher(state);
+    }
 }
 
 fn refresh_results(state: &AppState) {
