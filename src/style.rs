@@ -7,20 +7,20 @@ window {
 }
 
 #launcher-window {
-    background: linear-gradient(to bottom, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.92));
+    background: transparent;
 }
 
 #surface {
     background-image: linear-gradient(to bottom, #f6f4e6, #f0e6c3);
-    border-radius: 18px;
+    border-radius: 24px;
     border: 2px solid rgba(225, 238, 255, 0.9);
     box-shadow: 0 18px 48px rgba(6, 24, 72, 0.55);
 }
 
 #titlebar {
     background-image: linear-gradient(to bottom, #5a8ee8, #2e5fbc 60%, #18439a);
-    border-top-left-radius: 16px;
-    border-top-right-radius: 16px;
+    border-top-left-radius: 22px;
+    border-top-right-radius: 22px;
     border-bottom: 1px solid rgba(8, 31, 96, 0.85);
     padding: 10px 12px;
 }
@@ -70,8 +70,8 @@ window {
 
 #results-shell {
     background-image: linear-gradient(to bottom, rgba(253, 251, 240, 0.98), rgba(246, 238, 205, 0.98));
-    border-bottom-left-radius: 16px;
-    border-bottom-right-radius: 16px;
+    border-bottom-left-radius: 22px;
+    border-bottom-right-radius: 22px;
     padding: 8px 14px 12px;
 }
 

@@ -42,15 +42,25 @@ fn build_ui(app: &Application) {
         .resizable(false)
         .build();
     window.set_widget_name("launcher-window");
+    window.set_app_paintable(true);
     window.set_position(WindowPosition::CenterAlways);
     window.set_decorated(false);
     window.set_skip_taskbar_hint(true);
     window.set_skip_pager_hint(true);
     window.set_keep_above(true);
     window.stick();
+    if let Some(screen) = gdk::Screen::default() {
+        if let Some(visual) = screen.rgba_visual() {
+            window.set_visual(Some(&visual));
+        }
+    }
 
     let surface = GtkBox::new(Orientation::Vertical, 0);
     surface.set_widget_name("surface");
+    surface.set_margin_top(10);
+    surface.set_margin_bottom(10);
+    surface.set_margin_start(10);
+    surface.set_margin_end(10);
     window.add(&surface);
 
     let entry = Entry::new();
