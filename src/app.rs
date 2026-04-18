@@ -1,13 +1,13 @@
+use crate::history::{load_recent_commands, record_recent_command};
 use crate::search::{LauncherItem, build_results, scan_path_commands};
 use crate::style::install_css;
-use crate::widgets::{build_footer_row, build_result_row};
+use crate::widgets::build_result_row;
 use gdk::keys::constants;
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use gtk::{
-    Align, Application, ApplicationWindow, Box as GtkBox, Button, Entry, IconSize, Image, Label,
-    ListBox, Orientation, PolicyType, ReliefStyle, ScrolledWindow, SelectionMode, Separator,
-    WindowPosition,
+    Align, Application, ApplicationWindow, Box as GtkBox, Entry, IconSize, Image, ListBox,
+    Orientation, PolicyType, ScrolledWindow, SelectionMode, WindowPosition,
 };
 use std::cell::RefCell;
 use std::process::Command;
@@ -20,9 +20,9 @@ struct AppState {
     window: ApplicationWindow,
     entry: Entry,
     listbox: ListBox,
-    status_label: Label,
     catalog: Rc<Vec<String>>,
     items: Rc<RefCell<Vec<LauncherItem>>>,
+    recent: Rc<RefCell<Vec<String>>>,
 }
 
 pub fn run() {
@@ -65,22 +65,19 @@ fn build_ui(app: &Application) {
 
     let entry = Entry::new();
     let listbox = ListBox::new();
-    let status_label = Label::new(None);
-    let close_button = Button::with_label("×");
-
-    build_titlebar(&surface, &entry, &close_button);
-    build_results_panel(&surface, &listbox, &status_label);
+    build_titlebar(&surface, &entry);
+    build_results_panel(&surface, &listbox);
 
     let state = AppState {
         window: window.clone(),
         entry: entry.clone(),
         listbox: listbox.clone(),
-        status_label: status_label.clone(),
         catalog: Rc::new(scan_path_commands()),
         items: Rc::new(RefCell::new(Vec::new())),
+        recent: Rc::new(RefCell::new(load_recent_commands())),
     };
 
-    connect_events(&state, &close_button);
+    connect_events(&state);
     refresh_results(&state);
 
     window.show_all();
@@ -88,7 +85,7 @@ fn build_ui(app: &Application) {
     entry.grab_focus();
 }
 
-fn build_titlebar(surface: &GtkBox, entry: &Entry, close_button: &Button) {
+fn build_titlebar(surface: &GtkBox, entry: &Entry) {
     let titlebar = GtkBox::new(Orientation::Horizontal, 0);
     titlebar.set_widget_name("titlebar");
     surface.pack_start(&titlebar, false, false, 0);
@@ -109,13 +106,9 @@ fn build_titlebar(surface: &GtkBox, entry: &Entry, close_button: &Button) {
     entry.set_placeholder_text(Some("Run a command"));
     entry.set_hexpand(true);
     titlebar.pack_start(entry, true, true, 0);
-
-    close_button.set_widget_name("close-button");
-    close_button.set_relief(ReliefStyle::None);
-    titlebar.pack_start(close_button, false, false, 0);
 }
 
-fn build_results_panel(surface: &GtkBox, listbox: &ListBox, status_label: &Label) {
+fn build_results_panel(surface: &GtkBox, listbox: &ListBox) {
     let results_shell = GtkBox::new(Orientation::Vertical, 0);
     results_shell.set_widget_name("results-shell");
     surface.pack_start(&results_shell, true, true, 0);
@@ -130,28 +123,9 @@ fn build_results_panel(surface: &GtkBox, listbox: &ListBox, status_label: &Label
     listbox.set_selection_mode(SelectionMode::Single);
     listbox.set_activate_on_single_click(false);
     scroller.add(listbox);
-
-    status_label.set_widget_name("status-label");
-    status_label.set_xalign(0.0);
-    results_shell.pack_start(status_label, false, false, 0);
-
-    let separator = Separator::new(Orientation::Horizontal);
-    separator.style_context().add_class("footer-separator");
-    results_shell.pack_start(&separator, false, false, 0);
-
-    results_shell.pack_start(&build_footer_row("system-run", "Press Enter to run the highlighted command"), false, false, 0);
-    results_shell.pack_start(
-        &build_footer_row(
-            "preferences-desktop-keyboard-shortcuts",
-            "Bind this launcher in XFCE Keyboard settings for Spotlight-style access",
-        ),
-        false,
-        false,
-        0,
-    );
 }
 
-fn connect_events(state: &AppState, close_button: &Button) {
+fn connect_events(state: &AppState) {
     let entry_state = state.clone();
     state.entry.connect_changed(move |_| refresh_results(&entry_state));
 
@@ -164,9 +138,6 @@ fn connect_events(state: &AppState, close_button: &Button) {
     state.listbox.connect_row_activated(move |_, row| {
         launch_selected(&list_state, Some(row.index()));
     });
-
-    let window = state.window.clone();
-    close_button.connect_clicked(move |_| window.close());
 
     let focus_state = state.clone();
     state.window.connect_focus_out_event(move |_, _| {
@@ -212,7 +183,8 @@ fn refresh_results(state: &AppState) {
         state.listbox.remove(&child);
     }
 
-    let results = build_results(&state.entry.text(), &state.catalog);
+    let recent = state.recent.borrow();
+    let results = build_results(&state.entry.text(), &state.catalog, &recent);
     *state.items.borrow_mut() = results.clone();
 
     for (index, item) in results.iter().enumerate() {
@@ -223,14 +195,8 @@ fn refresh_results(state: &AppState) {
     if let Some(row) = state.listbox.row_at_index(0) {
         state.listbox.select_row(Some(&row));
     }
-
-    let message = if state.entry.text().trim().is_empty() {
-        "Type a command, then use the arrow keys or press Enter."
-    } else {
-        "Enter runs the selected result. Escape dismisses the launcher."
-    };
-    state.status_label.set_text(message);
 }
+
 fn shift_selection(listbox: &ListBox, delta: i32) {
     let row_count = listbox.children().len() as i32;
     if row_count == 0 {
@@ -258,8 +224,7 @@ fn launch_selected(state: &AppState, explicit_index: Option<i32>) {
     }
 
     if Command::new("sh").arg("-lc").arg(&item.command).spawn().is_ok() {
+        record_recent_command(&item.command, &mut state.recent.borrow_mut());
         state.window.close();
-    } else {
-        state.status_label.set_text("Failed to run the selected command.");
     }
 }

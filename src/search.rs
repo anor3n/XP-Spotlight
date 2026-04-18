@@ -42,15 +42,24 @@ pub fn scan_path_commands() -> Vec<String> {
     names.into_iter().collect()
 }
 
-pub fn build_results(query: &str, catalog: &[String]) -> Vec<LauncherItem> {
+pub fn build_results(query: &str, catalog: &[String], recent: &[String]) -> Vec<LauncherItem> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
-        return default_results(catalog);
+        return default_results(catalog, recent);
     }
 
     let token = trimmed.split_whitespace().next().unwrap_or_default();
     let token_lower = token.to_ascii_lowercase();
     let mut items = vec![primary_item(trimmed, token, catalog)];
+
+    for command in recent_matches(trimmed, recent) {
+        items.push(LauncherItem {
+            title: command.clone(),
+            subtitle: "Recent command".into(),
+            command,
+            icon_name: "system-run",
+        });
+    }
 
     let mut prefix_matches = Vec::new();
     let mut contains_matches = Vec::new();
@@ -98,7 +107,18 @@ fn primary_item(trimmed: &str, token: &str, catalog: &[String]) -> LauncherItem 
     }
 }
 
-fn default_results(catalog: &[String]) -> Vec<LauncherItem> {
+fn default_results(catalog: &[String], recent: &[String]) -> Vec<LauncherItem> {
+    let mut items = recent
+        .iter()
+        .take(5)
+        .map(|command| LauncherItem {
+            title: command.clone(),
+            subtitle: "Recent command".into(),
+            command: command.clone(),
+            icon_name: "system-run",
+        })
+        .collect::<Vec<_>>();
+
     let preferred = [
         "xfce4-terminal",
         "thunar",
@@ -109,9 +129,9 @@ fn default_results(catalog: &[String]) -> Vec<LauncherItem> {
         "chromium",
     ];
 
-    let mut items = Vec::new();
     for command in preferred {
-        if catalog.iter().any(|entry| entry == command) {
+        let already_added = items.iter().any(|item| item.command == command);
+        if !already_added && catalog.iter().any(|entry| entry == command) {
             items.push(LauncherItem {
                 title: command.into(),
                 subtitle: "Ready to launch".into(),
@@ -131,4 +151,15 @@ fn default_results(catalog: &[String]) -> Vec<LauncherItem> {
     }
 
     items
+}
+
+fn recent_matches(query: &str, recent: &[String]) -> Vec<String> {
+    let query_lower = query.to_ascii_lowercase();
+    recent
+        .iter()
+        .filter(|command| command.to_ascii_lowercase().contains(&query_lower))
+        .filter(|command| command.as_str() != query)
+        .take(4)
+        .cloned()
+        .collect()
 }
