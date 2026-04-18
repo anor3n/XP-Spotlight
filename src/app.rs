@@ -1,5 +1,5 @@
 use crate::app_index::{InstalledApp, scan_installed_apps};
-use crate::history::{load_recent_commands, record_recent_command};
+use crate::history::{RecentEntry, load_recent_entries, record_recent_app, record_recent_command};
 use crate::ipc::{notify_running_instance, start_show_server};
 use crate::search::{LaunchTarget, LauncherItem, build_results, scan_path_commands};
 use crate::style::install_css;
@@ -26,7 +26,7 @@ struct AppState {
     commands: Rc<Vec<String>>,
     apps: Rc<Vec<InstalledApp>>,
     items: Rc<RefCell<Vec<LauncherItem>>>,
-    recent: Rc<RefCell<Vec<String>>>,
+    recent: Rc<RefCell<Vec<RecentEntry>>>,
     ctrl_down: Rc<RefCell<bool>>,
 }
 
@@ -107,7 +107,7 @@ fn build_ui(app: &Application) -> AppState {
         commands: Rc::new(scan_path_commands()),
         apps: Rc::new(scan_installed_apps()),
         items: Rc::new(RefCell::new(Vec::new())),
-        recent: Rc::new(RefCell::new(load_recent_commands())),
+        recent: Rc::new(RefCell::new(load_recent_entries())),
         ctrl_down: Rc::new(RefCell::new(false)),
     };
     connect_events(&state);
@@ -277,14 +277,22 @@ fn launch_selected(state: &AppState, explicit_index: Option<i32>) {
     let launched = match item.launch {
         LaunchTarget::None => false,
         LaunchTarget::Shell(command) => launch_shell(&command, &state.recent),
-        LaunchTarget::App(app_info) => app_info.launch(&[], None::<&gtk::gio::AppLaunchContext>).is_ok(),
+        LaunchTarget::App(app_info) => launch_app(&app_info, &state.recent),
     };
     if launched { hide_launcher(state); }
 }
 
-fn launch_shell(command: &str, recent: &RefCell<Vec<String>>) -> bool {
+fn launch_shell(command: &str, recent: &RefCell<Vec<RecentEntry>>) -> bool {
     if Command::new("sh").arg("-lc").arg(command).spawn().is_ok() {
         record_recent_command(command, &mut recent.borrow_mut());
+        return true;
+    }
+    false
+}
+
+fn launch_app(app_info: &gtk::gio::AppInfo, recent: &RefCell<Vec<RecentEntry>>) -> bool {
+    if app_info.launch(&[], None::<&gtk::gio::AppLaunchContext>).is_ok() {
+        record_recent_app(app_info, &mut recent.borrow_mut());
         return true;
     }
     false
