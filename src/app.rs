@@ -1,9 +1,11 @@
 use crate::history::{load_recent_commands, record_recent_command};
+use crate::ipc::{notify_running_instance, start_show_server};
 use crate::search::{LauncherItem, build_results, scan_path_commands};
 use crate::style::install_css;
 use crate::widgets::build_result_row;
 use gdk::keys::constants;
-use gtk::glib::Propagation;
+use gtk::gio::prelude::ApplicationExtManual;
+use gtk::glib::{ControlFlow, MainContext, Priority, Propagation};
 use gtk::prelude::*;
 use gtk::{
     Align, Application, ApplicationWindow, Box as GtkBox, Entry, IconSize, Image, ListBox,
@@ -25,13 +27,49 @@ struct AppState {
     recent: Rc<RefCell<Vec<String>>>,
 }
 
+#[allow(deprecated)]
 pub fn run() {
+    if notify_running_instance() {
+        return;
+    }
+
+    let (sender, receiver) = MainContext::channel::<()>(Priority::default());
+    start_show_server(sender);
+
     let app = Application::builder().application_id(APP_ID).build();
-    app.connect_activate(build_ui);
+    let _hold = app.hold();
+    let state = Rc::new(RefCell::new(None::<AppState>));
+
+    {
+        let state = state.clone();
+        app.connect_activate(move |app| activate(app, &state));
+    }
+
+    {
+        let state = state.clone();
+        receiver.attach(None, move |_| {
+            if let Some(existing) = state.borrow().as_ref() {
+                show_launcher(existing);
+            }
+            ControlFlow::Continue
+        });
+    }
+
     app.run();
 }
 
-fn build_ui(app: &Application) {
+fn activate(app: &Application, state: &Rc<RefCell<Option<AppState>>>) {
+    if let Some(existing) = state.borrow().as_ref() {
+        show_launcher(existing);
+        return;
+    }
+
+    let created = build_ui(app);
+    show_launcher(&created);
+    *state.borrow_mut() = Some(created);
+}
+
+fn build_ui(app: &Application) -> AppState {
     install_css();
 
     let window = ApplicationWindow::builder()
@@ -78,11 +116,7 @@ fn build_ui(app: &Application) {
     };
 
     connect_events(&state);
-    refresh_results(&state);
-
-    window.show_all();
-    window.present();
-    entry.grab_focus();
+    state
 }
 
 fn build_titlebar(surface: &GtkBox, entry: &Entry) {
@@ -141,14 +175,25 @@ fn connect_events(state: &AppState) {
 
     let focus_state = state.clone();
     state.window.connect_focus_out_event(move |_, _| {
-        focus_state.window.close();
+        hide_launcher(&focus_state);
         Propagation::Proceed
+    });
+
+    let delete_state = state.clone();
+    state.window.connect_delete_event(move |_, _| {
+        hide_launcher(&delete_state);
+        Propagation::Stop
+    });
+
+    let hide_state = state.clone();
+    state.window.connect_hide(move |_| {
+        hide_state.entry.set_text("");
     });
 
     let escape_state = state.clone();
     state.window.connect_key_press_event(move |_, event| {
         if event.keyval() == constants::Escape {
-            escape_state.window.close();
+            hide_launcher(&escape_state);
             return Propagation::Stop;
         }
 
@@ -171,11 +216,23 @@ fn handle_keypress(state: &AppState, event: &gdk::EventKey) -> Propagation {
             Propagation::Stop
         }
         constants::Escape => {
-            state.window.close();
+            hide_launcher(state);
             Propagation::Stop
         }
         _ => Propagation::Proceed,
     }
+}
+
+fn show_launcher(state: &AppState) {
+    state.entry.set_text("");
+    refresh_results(state);
+    state.window.show_all();
+    state.window.present();
+    state.entry.grab_focus();
+}
+
+fn hide_launcher(state: &AppState) {
+    state.window.hide();
 }
 
 fn refresh_results(state: &AppState) {
@@ -225,6 +282,6 @@ fn launch_selected(state: &AppState, explicit_index: Option<i32>) {
 
     if Command::new("sh").arg("-lc").arg(&item.command).spawn().is_ok() {
         record_recent_command(&item.command, &mut state.recent.borrow_mut());
-        state.window.close();
+        hide_launcher(state);
     }
 }
