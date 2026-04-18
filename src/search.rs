@@ -24,7 +24,6 @@ pub struct LauncherItem {
 
 pub fn scan_path_commands() -> Vec<String> {
     let mut names = BTreeSet::new();
-
     for directory in env::var_os("PATH")
         .as_deref()
         .map(env::split_paths)
@@ -34,7 +33,6 @@ pub fn scan_path_commands() -> Vec<String> {
         let Ok(entries) = fs::read_dir(directory) else {
             continue;
         };
-
         for entry in entries.flatten() {
             let Ok(metadata) = entry.metadata() else {
                 continue;
@@ -47,7 +45,6 @@ pub fn scan_path_commands() -> Vec<String> {
             }
         }
     }
-
     names.into_iter().collect()
 }
 
@@ -62,22 +59,16 @@ pub fn build_results(
     if trimmed.is_empty() {
         return default_results(commands, apps, recent);
     }
-
     let token = trimmed.split_whitespace().next().unwrap_or_default();
     let token_lower = token.to_ascii_lowercase();
     let query_lower = trimmed.to_ascii_lowercase();
     let mut items = Vec::new();
     let exact_item = primary_item(trimmed, commands, apps);
-
     if show_shell_command {
         items.push(run_shell_item(trimmed));
     }
     if !matches!(exact_item.launch, LaunchTarget::Shell(_)) {
         items.push(exact_item);
-    }
-
-    for command in recent_matches(trimmed, recent) {
-        items.push(shell_item(command, "Recent command", "system-run"));
     }
 
     for app in app_matches(&query_lower, apps).take(6) {
@@ -86,7 +77,6 @@ pub fn build_results(
         }
         items.push(app_item(app));
     }
-
     for command in command_matches(&token_lower, commands).take(6) {
         if command == token {
             continue;
@@ -94,10 +84,12 @@ pub fn build_results(
         items.push(shell_item(command.clone(), "Launch from PATH", "application-x-executable"));
     }
 
+    for command in recent_matches(trimmed, recent).take(4) {
+        items.push(shell_item(command, "Recent command", "system-run"));
+    }
     if items.is_empty() {
         items.push(run_shell_item(trimmed));
     }
-
     items
 }
 
@@ -105,7 +97,6 @@ fn primary_item(trimmed: &str, commands: &[String], apps: &[InstalledApp]) -> La
     if let Some(app) = apps.iter().find(|app| app.name.eq_ignore_ascii_case(trimmed)) {
         return app_item(app);
     }
-
     if commands.iter().any(|name| name == trimmed) && !trimmed.contains(' ') {
         return shell_item(
             trimmed.to_string(),
@@ -113,7 +104,6 @@ fn primary_item(trimmed: &str, commands: &[String], apps: &[InstalledApp]) -> La
             "application-x-executable",
         );
     }
-
     run_shell_item(trimmed)
 }
 
@@ -123,7 +113,6 @@ fn default_results(commands: &[String], apps: &[InstalledApp], recent: &[String]
         .take(5)
         .map(|command| shell_item(command.clone(), "Recent command", "system-run"))
         .collect::<Vec<_>>();
-
     let preferred_commands = [
         "xfce4-terminal",
         "thunar",
@@ -133,7 +122,6 @@ fn default_results(commands: &[String], apps: &[InstalledApp], recent: &[String]
         "code",
         "chromium",
     ];
-
     for command in preferred_commands {
         let already_added = items.iter().any(|item| item.shell_command() == Some(command));
         if !already_added && commands.iter().any(|entry| entry == command) {
@@ -144,7 +132,6 @@ fn default_results(commands: &[String], apps: &[InstalledApp], recent: &[String]
             ));
         }
     }
-
     for app in apps.iter().take(4) {
         let app_id = app.app_info.id().map(|id| id.to_string());
         let already_added = items.iter().any(|item| item.app_id() == app_id);
@@ -152,7 +139,6 @@ fn default_results(commands: &[String], apps: &[InstalledApp], recent: &[String]
             items.push(app_item(app));
         }
     }
-
     if items.is_empty() {
         items.push(LauncherItem {
             title: "Run a command".into(),
@@ -162,7 +148,6 @@ fn default_results(commands: &[String], apps: &[InstalledApp], recent: &[String]
             launch: LaunchTarget::None,
         });
     }
-
     items
 }
 
@@ -176,34 +161,21 @@ fn recent_matches<'a>(query: &'a str, recent: &'a [String]) -> impl Iterator<Ite
 }
 
 fn app_matches<'a>(query_lower: &'a str, apps: &'a [InstalledApp]) -> impl Iterator<Item = &'a InstalledApp> {
-    let mut prefix = Vec::new();
-    let mut contains = Vec::new();
-
-    for app in apps {
-        if app.searchable_text.starts_with(query_lower) {
-            prefix.push(app);
-        } else if app.searchable_text.contains(query_lower) {
-            contains.push(app);
-        }
-    }
-
-    prefix.into_iter().chain(contains)
+    let mut ranked = apps
+        .iter()
+        .filter_map(|app| rank_app(query_lower, app).map(|score| (score, app.name.len(), app)))
+        .collect::<Vec<_>>();
+    ranked.sort_by(|left, right| right.0.cmp(&left.0).then(left.1.cmp(&right.1)).then(left.2.name.cmp(&right.2.name)));
+    ranked.into_iter().map(|(_, _, app)| app)
 }
 
 fn command_matches<'a>(token_lower: &'a str, commands: &'a [String]) -> impl Iterator<Item = &'a String> {
-    let mut prefix = Vec::new();
-    let mut contains = Vec::new();
-
-    for name in commands {
-        let lowered = name.to_ascii_lowercase();
-        if lowered.starts_with(token_lower) {
-            prefix.push(name);
-        } else if lowered.contains(token_lower) {
-            contains.push(name);
-        }
-    }
-
-    prefix.into_iter().chain(contains)
+    let mut ranked = commands
+        .iter()
+        .filter_map(|name| rank_text(token_lower, name).map(|score| (score, name.len(), name)))
+        .collect::<Vec<_>>();
+    ranked.sort_by(|left, right| right.0.cmp(&left.0).then(left.1.cmp(&right.1)).then(left.2.cmp(right.2)));
+    ranked.into_iter().map(|(_, _, name)| name)
 }
 
 fn app_item(app: &InstalledApp) -> LauncherItem {
@@ -255,4 +227,62 @@ impl LauncherItemMeta for LauncherItem {
             _ => None,
         }
     }
+}
+
+fn rank_app(query: &str, app: &InstalledApp) -> Option<i32> {
+    if let Some(score) = rank_text(query, &app.name) {
+        return Some(score + 100);
+    }
+    if app.searchable_text.contains(query) {
+        return Some(150);
+    }
+    None
+}
+
+fn rank_text(query: &str, text: &str) -> Option<i32> {
+    let lower = text.to_ascii_lowercase();
+    let tokens = split_tokens(&lower);
+    let acronym = tokens.iter().filter_map(|token| token.chars().next()).collect::<String>();
+    if lower == query {
+        Some(1000)
+    } else if acronym == query {
+        Some(960)
+    } else if lower.starts_with(query) {
+        Some(900)
+    } else if tokens.iter().any(|token| token.starts_with(query)) {
+        Some(860)
+    } else if acronym.starts_with(query) {
+        Some(820)
+    } else if is_subsequence(query, &acronym) {
+        Some(780)
+    } else if lower.contains(query) {
+        Some(720)
+    } else if is_subsequence(query, &lower) {
+        Some(680)
+    } else {
+        None
+    }
+}
+
+fn split_tokens(text: &str) -> Vec<&str> {
+    text.split(|ch: char| !ch.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .collect()
+}
+
+fn is_subsequence(query: &str, text: &str) -> bool {
+    let mut chars = query.chars();
+    let mut current = chars.next();
+    if current.is_none() {
+        return true;
+    }
+    for ch in text.chars() {
+        if Some(ch) == current {
+            current = chars.next();
+            if current.is_none() {
+                return true;
+            }
+        }
+    }
+    false
 }
