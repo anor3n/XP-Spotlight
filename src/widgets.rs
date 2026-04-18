@@ -10,28 +10,27 @@ pub fn build_result_row(item: &LauncherItem, primary: bool) -> ListBoxRow {
         card.style_context().add_class("primary");
     }
 
-    let icon_size = if primary {
-        IconSize::Dnd
-    } else {
-        IconSize::LargeToolbar
-    };
-    let icon = Image::from_icon_name(Some(item.icon_name), icon_size);
+    let icon_size = if primary { IconSize::Dnd } else { IconSize::LargeToolbar };
+    let icon = build_icon(item, icon_size);
     icon.style_context().add_class("result-icon");
     card.pack_start(&icon, false, false, 0);
 
     let text_column = GtkBox::new(Orientation::Vertical, 0);
     text_column.set_hexpand(true);
     text_column.pack_start(&styled_label(&item.title, "result-title"), false, false, 0);
-    text_column.pack_start(
-        &styled_label(&item.subtitle, "result-subtitle"),
-        false,
-        false,
-        0,
-    );
+    text_column.pack_start(&styled_label(&item.subtitle, "result-subtitle"), false, false, 0);
     card.pack_start(&text_column, true, true, 0);
 
     row.add(&card);
     row
+}
+
+fn build_icon(item: &LauncherItem, icon_size: IconSize) -> Image {
+    if let Some(icon) = item.icon.as_ref() {
+        Image::from_gicon(icon, icon_size)
+    } else {
+        Image::from_icon_name(Some(item.fallback_icon), icon_size)
+    }
 }
 
 fn styled_label(text: &str, class_name: &'static str) -> Label {

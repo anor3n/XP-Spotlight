@@ -1,4 +1,5 @@
 mod app;
+mod app_index;
 mod history;
 mod ipc;
 mod search;
