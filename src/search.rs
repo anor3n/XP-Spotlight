@@ -109,46 +109,20 @@ fn primary_item(trimmed: &str, commands: &[String], apps: &[InstalledApp]) -> La
     run_shell_item(trimmed)
 }
 
-fn default_results(commands: &[String], apps: &[InstalledApp], recent: &[RecentEntry]) -> Vec<LauncherItem> {
-    let mut items = recent
+fn default_results(_commands: &[String], apps: &[InstalledApp], recent: &[RecentEntry]) -> Vec<LauncherItem> {
+    let items = recent
         .iter()
         .take(5)
         .filter_map(|entry| recent_item(entry, apps))
         .collect::<Vec<_>>();
-    let preferred_commands = [
-        "xfce4-terminal",
-        "thunar",
-        "firefox",
-        "mousepad",
-        "xfce4-appfinder",
-        "code",
-        "chromium",
-    ];
-    for command in preferred_commands {
-        let already_added = items.iter().any(|item| item.shell_command() == Some(command));
-        if !already_added && commands.iter().any(|entry| entry == command) {
-            items.push(shell_item(
-                command.to_string(),
-                "Ready to launch",
-                "application-x-executable",
-            ));
-        }
-    }
-    for app in apps.iter().take(4) {
-        let app_id = app.app_info.id().map(|id| id.to_string());
-        let already_added = items.iter().any(|item| item.app_id() == app_id);
-        if !already_added {
-            items.push(app_item(app));
-        }
-    }
     if items.is_empty() {
-        items.push(LauncherItem {
+        return vec![LauncherItem {
             title: "Run a command".into(),
             subtitle: "Start typing to search applications or PATH commands".into(),
             icon: None,
             fallback_icon: "system-search",
             launch: LaunchTarget::None,
-        });
+        }];
     }
     items
 }
@@ -233,27 +207,6 @@ fn recent_match(item: &LauncherItem, query: &str, query_lower: &str) -> bool {
             .and_then(|id| Some(find_app_text(&app.display_name(), &id)))
             .is_some_and(|text| text.contains(query_lower)),
         LaunchTarget::None => false,
-    }
-}
-
-trait LauncherItemMeta {
-    fn shell_command(&self) -> Option<&str>;
-    fn app_id(&self) -> Option<String>;
-}
-
-impl LauncherItemMeta for LauncherItem {
-    fn shell_command(&self) -> Option<&str> {
-        match &self.launch {
-            LaunchTarget::Shell(command) => Some(command),
-            _ => None,
-        }
-    }
-
-    fn app_id(&self) -> Option<String> {
-        match &self.launch {
-            LaunchTarget::App(app) => app.id().map(|id| id.to_string()),
-            _ => None,
-        }
     }
 }
 

@@ -3,6 +3,7 @@ use crate::history::{RecentEntry, load_recent_entries, record_recent_app, record
 use crate::ipc::{notify_running_instance, start_show_server};
 use crate::search::{LaunchTarget, LauncherItem, build_results, scan_path_commands};
 use crate::style::install_css;
+use crate::window_shape::connect_rounded_corners;
 use crate::widgets::build_result_row;
 use gdk::keys::constants;
 use gtk::gio::prelude::{AppInfoExt, ApplicationExtManual};
@@ -88,13 +89,10 @@ fn build_ui(app: &Application) -> AppState {
             window.set_visual(Some(&visual));
         }
     }
+    connect_rounded_corners(&window, 24);
 
     let surface = GtkBox::new(Orientation::Vertical, 0);
     surface.set_widget_name("surface");
-    surface.set_margin_top(10);
-    surface.set_margin_bottom(10);
-    surface.set_margin_start(10);
-    surface.set_margin_end(10);
     window.add(&surface);
     let entry = Entry::new();
     let listbox = ListBox::new();

@@ -3,11 +3,14 @@ use gtk::{CssProvider, StyleContext};
 
 const WINDOW_CSS: &str = r#"
 window {
-    background: transparent;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
 }
 
 #launcher-window {
-    background: transparent;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+    box-shadow: none;
 }
 
 #surface {

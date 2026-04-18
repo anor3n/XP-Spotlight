@@ -5,6 +5,7 @@ mod ipc;
 mod matcher;
 mod search;
 mod style;
+mod window_shape;
 mod widgets;
 
 fn main() {
